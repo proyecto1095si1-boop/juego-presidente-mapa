@@ -1,20 +1,44 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  NativeModules,
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { buildRealWorldGeometry } from './src/data/worldMapAdapter';
-import { mapChunkRepo } from './src/data/chunkLoader';
+import countriesLod0Json from './assets/map/countries_lod0.json';
 import { TimestampGameClock, type ClockSpeed } from './src/game/clock';
 import { useMapCamera } from './src/hooks/useMapCamera';
 import { useGameStore } from './src/store/useGameStore';
 import { MapCanvas } from './src/components/map/MapCanvas';
-import {
-  MapLibreWorldMap,
-  type MapLibreWorldMapRef,
-} from './src/map/MapLibreWorldMap';
+import type { MapLibreWorldMapRef } from './src/map/MapLibreWorldMap';
 import { GameHUD } from './src/components/hud/GameHUD';
+
+// Carga segura: usa MapLibre Native en APK/Development Build y cae a MapCanvas en Expo Go o Web sin crashear
+type MapLibreComponentType = React.ForwardRefExoticComponent<
+  { initialCountryId: string } & React.RefAttributes<MapLibreWorldMapRef>
+>;
+
+let MapLibreWorldMapComponent: MapLibreComponentType | null = null;
+if (
+  Platform.OS !== 'web' &&
+  Boolean(NativeModules?.MLRNModule || NativeModules?.MapLibreModule)
+) {
+  try {
+    const mod = require('./src/map/MapLibreWorldMap') as {
+      MapLibreWorldMap: MapLibreComponentType;
+    };
+    MapLibreWorldMapComponent = mod.MapLibreWorldMap;
+  } catch {
+    MapLibreWorldMapComponent = null;
+  }
+}
 import { SplashScreen } from './src/components/screens/SplashScreen';
 import { LoginScreen } from './src/components/screens/LoginScreen';
 import { CountrySelectScreen } from './src/components/screens/CountrySelectScreen';
@@ -94,12 +118,16 @@ function MainGameScreen({ initialCountryId }: MainGameScreenProps) {
   // centerOnRegion(initialCountryId): usa el polígono principal (primaryBbox) para países dispersos (USA, FRA, IDN)
   useEffect(() => {
     if (hasCenteredInitialRef.current) return;
-    mapChunkRepo.init();
-    const precomputed = mapChunkRepo.countriesById[initialCountryId];
+    const raw = countriesLod0Json as unknown as {
+      mapWidth: number;
+      mapHeight: number;
+      countries: Array<{ id: string; primaryBbox: [number, number, number, number] }>;
+    };
+    const precomputed = raw.countries.find((c) => c.id === initialCountryId);
     if (precomputed) {
       hasCenteredInitialRef.current = true;
-      const sx = safeW / mapChunkRepo.mapWidth;
-      const sy = safeH / mapChunkRepo.mapHeight;
+      const sx = safeW / raw.mapWidth;
+      const sy = safeH / raw.mapHeight;
       const [minX, minY, maxX, maxY] = precomputed.primaryBbox;
       camera.focusOn(
         [
@@ -166,20 +194,21 @@ function MainGameScreen({ initialCountryId }: MainGameScreenProps) {
   }, [day]);
 
   const mapLibreRef = useRef<MapLibreWorldMapRef>(null);
+  const useNativeMapLibre = Boolean(MapLibreWorldMapComponent);
 
   const handleGlobalView = useCallback(() => {
     resetToGlobalStore();
-    if (Platform.OS !== 'web') {
+    if (useNativeMapLibre) {
       mapLibreRef.current?.resetToGlobal();
     } else {
       camera.resetToGlobal();
     }
-  }, [resetToGlobalStore, camera]);
+  }, [resetToGlobalStore, useNativeMapLibre, camera]);
 
   const handleCenterCapital = useCallback(() => {
     const player = countries[playerCountryId];
     if (!player) return;
-    if (Platform.OS !== 'web') {
+    if (useNativeMapLibre) {
       if (player.capitalProvinceId) {
         selectProvince(player.capitalProvinceId);
         mapLibreRef.current?.centerOnProvince(player.capitalProvinceId);
@@ -201,17 +230,20 @@ function MainGameScreen({ initialCountryId }: MainGameScreenProps) {
   }, [
     countries,
     playerCountryId,
+    useNativeMapLibre,
     geometry.provincesById,
     geometry.countriesById,
     selectProvince,
     camera,
   ]);
 
+  const ActiveMapLibre = MapLibreWorldMapComponent;
+
   return (
     <View style={styles.root}>
       <StatusBar hidden />
-      {Platform.OS !== 'web' ? (
-        <MapLibreWorldMap ref={mapLibreRef} initialCountryId={initialCountryId} />
+      {ActiveMapLibre ? (
+        <ActiveMapLibre ref={mapLibreRef} initialCountryId={initialCountryId} />
       ) : (
         <MapCanvas
           width={safeW}
