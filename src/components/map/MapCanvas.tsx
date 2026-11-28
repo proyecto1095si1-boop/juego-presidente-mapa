@@ -151,9 +151,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
             <Svg width={width} height={height}>
               <Defs>
                 <RadialGradient id="ma2Ocean" cx="50%" cy="45%" r="72%">
-                  <Stop offset="0%" stopColor="#2e6da4" />
-                  <Stop offset="55%" stopColor="#1d4f7c" />
-                  <Stop offset="100%" stopColor="#0f2c4a" />
+                  <Stop offset="0%" stopColor="#3689c9" />
+                  <Stop offset="52%" stopColor="#2269a6" />
+                  <Stop offset="100%" stopColor="#124273" />
                 </RadialGradient>
               </Defs>
 
@@ -172,7 +172,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                     key={o.name}
                     x={width * o.nx}
                     y={height * o.ny}
-                    fill="rgba(205, 234, 255, 0.34)"
+                    fill="rgba(224, 242, 254, 0.42)"
                     fontSize={9 / Math.sqrt(vp.scale)}
                     fontStyle="italic"
                     fontWeight="600"
@@ -184,12 +184,12 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
               </G>
 
               <G>
-                {/* Halo celeste costero */}
+                {/* Halo turquesa costero luminoso */}
                 <Path
                   d={combinedWorldPath}
                   fill="none"
-                  stroke="rgba(125, 211, 252, 0.32)"
-                  strokeWidth={6}
+                  stroke="rgba(103, 232, 249, 0.48)"
+                  strokeWidth={7.5}
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
                   pointerEvents="none"

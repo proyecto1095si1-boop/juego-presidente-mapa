@@ -257,16 +257,16 @@ export const WorldMap: React.FC<WorldMapProps> = ({
       <GestureDetector gesture={composedGesture}>
         <View style={styles.container}>
           <Canvas style={styles.canvas}>
-            <SkiaRect x={0} y={0} width={width} height={height} color="#12385e" />
+            <SkiaRect x={0} y={0} width={width} height={height} color="#2269a6" />
 
             <Group transform={skiaTransform}>
-              {/* Sombra 3D y borde costero blanco global (1 solo Path combinado) */}
+              {/* Sombra 3D y borde costero turquesa luminoso (1 solo Path combinado) */}
               {mapChunkRepo.combinedCountryBorderPath && (
                 <SkiaPath
                   path={mapChunkRepo.combinedCountryBorderPath}
-                  color="rgba(125, 211, 252, 0.28)"
+                  color="rgba(103, 232, 249, 0.48)"
                   style="stroke"
-                  strokeWidth={countryStrokeWidth * 3.2}
+                  strokeWidth={countryStrokeWidth * 3.8}
                   strokeJoin="round"
                 />
               )}

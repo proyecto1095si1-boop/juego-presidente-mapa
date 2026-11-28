@@ -40,27 +40,27 @@ const MERC_BOTTOM = rawMercatorY(MIN_LAT);
 const MERC_SPAN = MERC_BOTTOM - MERC_TOP;
 
 const STRATEGY_PALETTE = [
-  '#c9b98b',
-  '#a9bc8c',
-  '#d2b482',
-  '#9ab389',
-  '#c8a97e',
-  '#b4c292',
-  '#c2b280',
-  '#9eb595',
+  '#d9ca7a',
+  '#84c76e',
+  '#ecc874',
+  '#76b968',
+  '#e3bc6e',
+  '#9bd17b',
+  '#d6c972',
+  '#6bb872',
 ];
 
 const RESOURCE_POOL: ResourceType[] = ['grain', 'iron', 'oil', 'tech', 'wine', 'timber'];
 
 function countryTerrainColor(code: string, lat: number, lng: number): string {
-  if (code === 'ESP') return '#d97706';
+  if (code === 'ESP') return '#f59e0b';
   const seed = (code.charCodeAt(0) * 31 + (code.charCodeAt(1) || 65) * 17) % STRATEGY_PALETTE.length;
-  if (lat > 62) return seed % 2 === 0 ? '#cfd9d5' : '#c4d2ce';
+  if (lat > 62) return seed % 2 === 0 ? '#e6f3f2' : '#d8ecea';
   if (lat >= 13 && lat <= 33 && lng >= -18 && lng <= 60) {
-    return ['#e3cc98', '#dcc288', '#e6d3a3', '#d6b97c'][seed % 4];
+    return ['#f5d47c', '#f0c869', '#f7dc8d', '#e8bd5d'][seed % 4];
   }
   if (lat >= -12 && lat <= 12) {
-    return ['#8fae7a', '#9bb884', '#85a673', '#a3bd89'][seed % 4];
+    return ['#5bb35d', '#6cc267', '#4ea854', '#78cc6e'][seed % 4];
   }
   return STRATEGY_PALETTE[seed];
 }
