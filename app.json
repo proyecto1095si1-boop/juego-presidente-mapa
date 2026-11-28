@@ -1,14 +1,15 @@
 {
   "expo": {
-    "name": "Juego Presidente - Mapa Mundial 2D",
+    "name": "Atlas Imperio",
     "slug": "juego-presidente-mapa",
     "version": "1.0.0",
     "orientation": "landscape",
-    "icon": "./public/assets/aistudio/Screenshot_20261126_183047_MA_3__President_Simulator_8a8d0ad9.jpg",
+    "icon": "./assets/app_icon.jpg",
     "userInterfaceStyle": "dark",
     "splash": {
+      "image": "./assets/splash.jpg",
       "backgroundColor": "#071422",
-      "resizeMode": "contain"
+      "resizeMode": "cover"
     },
     "ios": {
       "supportsTablet": true,
@@ -16,6 +17,7 @@
     },
     "android": {
       "adaptiveIcon": {
+        "foregroundImage": "./assets/app_icon.jpg",
         "backgroundColor": "#071422"
       }
     },

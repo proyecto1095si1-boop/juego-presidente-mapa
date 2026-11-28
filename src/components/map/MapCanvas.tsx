@@ -16,6 +16,7 @@ import type { MapCameraController } from '../../hooks/useMapCamera';
 import { useMapGestures } from '../../hooks/useMapGestures';
 import { useGameStore } from '../../store/useGameStore';
 import type { BuiltMapGeometry } from '../../utils/projection';
+import { PROVINCE_CULLING_ZOOM, PROVINCE_LABEL_ZOOM } from '../../utils/camera';
 import { getProvinceColor } from '../../utils/mapModes';
 import { CountryPolygon } from './CountryPolygon';
 import { ProvincePolygon } from './ProvincePolygon';
@@ -42,7 +43,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   geometry,
   camera,
 }) => {
-  const viewLevel = useGameStore((s) => s.viewLevel);
   const focusedCountryId = useGameStore((s) => s.focusedCountryId);
   const selectedProvinceId = useGameStore((s) => s.selectedProvinceId);
   const playerCountryId = useGameStore((s) => s.playerCountryId);
@@ -63,7 +63,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       const countryGeom = geometry.countriesById[countryId];
       if (!countryGeom) return;
       focusCountry(countryId);
-      camera.focusOn(countryGeom.bounds, 68);
+      camera.focusOn(countryGeom.bounds, 64);
     },
     [isTapAllowed, geometry.countriesById, focusCountry, camera]
   );
@@ -78,36 +78,14 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
   const handlePressOcean = useCallback(() => {
     if (!isTapAllowed()) return;
-    if (viewLevel === 'national') {
-      resetToGlobal();
-      camera.resetToGlobal(geometry.worldBounds);
-    }
-  }, [isTapAllowed, viewLevel, resetToGlobal, camera, geometry.worldBounds]);
-
-  const handleZoomThresholdCrossed = useCallback(
-    (mapCenterX: number, mapCenterY: number) => {
-      if (viewLevel === 'national') return;
-      for (const country of geometry.countries) {
-        const [[minX, minY], [maxX, maxY]] = country.bounds;
-        if (
-          mapCenterX >= minX &&
-          mapCenterX <= maxX &&
-          mapCenterY >= minY &&
-          mapCenterY <= maxY
-        ) {
-          focusCountry(country.id);
-          return;
-        }
-      }
-    },
-    [viewLevel, geometry.countries, focusCountry]
-  );
+    resetToGlobal();
+    camera.resetToGlobal();
+  }, [isTapAllowed, resetToGlobal, camera]);
 
   const composedGesture = useMapGestures({
     camera,
     viewportWidth: width,
     viewportHeight: height,
-    onZoomThresholdCrossed: handleZoomThresholdCrossed,
   });
 
   const cameraAnimatedStyle = useAnimatedStyle(() => ({
@@ -118,32 +96,50 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     ],
   }));
 
-  // Combina todos los contornos en un solo path para sombra 3D + halo costero blanco (estilo MA 2)
   const combinedWorldPath = useMemo(
     () => geometry.countries.map((c) => c.pathD).join(' '),
     [geometry.countries]
   );
 
-  const activeProvinces = useMemo(() => {
-    if (viewLevel !== 'national' || !focusedCountryId) return [];
-    const list = geometry.provincesByCountry[focusedCountryId] ?? [];
-    if (!selectedProvinceId) return list;
+  const allProvincesList = useMemo(
+    () => Object.values(geometry.provincesById),
+    [geometry.provincesById]
+  );
+
+  const vp = camera.viewportRect;
+  const showProvincesNow = vp.scale >= PROVINCE_CULLING_ZOOM;
+  const showProvinceLabelsNow = vp.scale >= PROVINCE_LABEL_ZOOM;
+
+  /**
+   * Culling dinámico por cuadrante visible (viewport):
+   * Muestra provincias de TODOS los países que intersectan la pantalla actual,
+   * descartando las que están fuera de vista para mantener 60fps estables.
+   */
+  const visibleProvinces = useMemo(() => {
+    if (!showProvincesNow) return [];
+    const list = allProvincesList.filter((p) => {
+      const [[minX, minY], [maxX, maxY]] = p.bounds;
+      return maxX >= vp.minX && minX <= vp.maxX && maxY >= vp.minY && minY <= vp.maxY;
+    });
+    // Límite de seguridad por cuadrante + provincia seleccionada siempre al final
+    const capped = list.slice(0, 220);
+    if (!selectedProvinceId) return capped;
     return [
-      ...list.filter((p) => p.id !== selectedProvinceId),
-      ...list.filter((p) => p.id === selectedProvinceId),
+      ...capped.filter((p) => p.id !== selectedProvinceId),
+      ...capped.filter((p) => p.id === selectedProvinceId),
     ];
-  }, [viewLevel, focusedCountryId, geometry.provincesByCountry, selectedProvinceId]);
+  }, [showProvincesNow, allProvincesList, vp, selectedProvinceId]);
 
   const provinceColors = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const provGeom of activeProvinces) {
+    for (const provGeom of visibleProvinces) {
       const provData = provinces[provGeom.id];
       if (provData) {
         map[provGeom.id] = getProvinceColor(provData, mapMode, countries);
       }
     }
     return map;
-  }, [activeProvinces, provinces, mapMode, countries]);
+  }, [visibleProvinces, provinces, mapMode, countries]);
 
   const playerCountryGeom = geometry.countriesById[playerCountryId];
 
@@ -161,7 +157,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                 </RadialGradient>
               </Defs>
 
-              {/* Océano batimétrico estilo Modern Age 2 */}
               <Rect
                 x={0}
                 y={0}
@@ -171,7 +166,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                 onPress={handlePressOcean}
               />
 
-              {/* Nombres de océanos y mares */}
               <G pointerEvents="none">
                 {OCEAN_LABELS.map((o) => (
                   <SvgText
@@ -179,7 +173,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                     x={width * o.nx}
                     y={height * o.ny}
                     fill="rgba(205, 234, 255, 0.34)"
-                    fontSize={9}
+                    fontSize={9 / Math.sqrt(vp.scale)}
                     fontStyle="italic"
                     fontWeight="600"
                     textAnchor="middle"
@@ -190,7 +184,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
               </G>
 
               <G>
-                {/* Capa 1: Halo celeste de aguas poco profundas */}
+                {/* Halo celeste costero */}
                 <Path
                   d={combinedWorldPath}
                   fill="none"
@@ -201,7 +195,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                   pointerEvents="none"
                 />
 
-                {/* Capa 2: Sombra 3D proyectada de continentes */}
+                {/* Sombra 3D de continentes */}
                 <Path
                   d={combinedWorldPath}
                   fill="rgba(6, 18, 34, 0.48)"
@@ -209,7 +203,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                   pointerEvents="none"
                 />
 
-                {/* Capa 3: Borde costero blanco nítido (sello visual de Modern Age 2/3) */}
+                {/* Borde costero blanco nítido */}
                 <Path
                   d={combinedWorldPath}
                   fill="none"
@@ -220,18 +214,17 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                   pointerEvents="none"
                 />
 
-                {/* Nivel 1: Países */}
+                {/* Países */}
                 {geometry.countries.map((country) => {
                   const countryData = countries[country.id];
-                  const isFocused = viewLevel === 'national' && focusedCountryId === country.id;
-                  const isDimmed = viewLevel === 'national' && focusedCountryId !== country.id;
+                  const isFocused = focusedCountryId === country.id;
                   return (
                     <CountryPolygon
                       key={country.id}
                       id={country.id}
                       pathD={country.pathD}
                       fill={countryData?.color ?? '#c9b98b'}
-                      isDimmed={isDimmed}
+                      isDimmed={false}
                       isFocused={isFocused}
                       cameraScale={camera.scale}
                       onPressCountry={handlePressCountry}
@@ -239,7 +232,20 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                   );
                 })}
 
-                {/* Borde azul real para el país del jugador (estilo Modern Age 2/3) */}
+                {/* Provincias visibles de TODOS los países (culling por viewport) */}
+                {visibleProvinces.map((prov) => (
+                  <ProvincePolygon
+                    key={prov.id}
+                    id={prov.id}
+                    pathD={prov.pathD}
+                    fill={provinceColors[prov.id] ?? '#c9b98b'}
+                    isSelected={selectedProvinceId === prov.id}
+                    cameraScale={camera.scale}
+                    onSelect={handleSelectProvince}
+                  />
+                ))}
+
+                {/* Borde azul del país del jugador */}
                 {playerCountryGeom && (
                   <Path
                     d={playerCountryGeom.pathD}
@@ -252,75 +258,67 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                   />
                 )}
 
-                {/* Nivel 2: Provincias del país enfocado */}
-                {activeProvinces.map((prov) => (
-                  <ProvincePolygon
-                    key={prov.id}
-                    id={prov.id}
-                    pathD={prov.pathD}
-                    fill={provinceColors[prov.id] ?? '#c9b98b'}
-                    isSelected={selectedProvinceId === prov.id}
-                    cameraScale={camera.scale}
-                    onSelect={handleSelectProvince}
-                  />
-                ))}
-
-                {/* Marcador dorado de capital del jugador */}
+                {/* Marcador dorado de capital */}
                 {playerCountryGeom && (
                   <G pointerEvents="none">
                     <Circle
                       cx={playerCountryGeom.centroid[0]}
                       cy={playerCountryGeom.centroid[1]}
-                      r={3.2}
+                      r={3.2 / Math.sqrt(vp.scale)}
                       fill="#fbbf24"
                       stroke="#14100a"
-                      strokeWidth={0.9}
+                      strokeWidth={0.9 / Math.sqrt(vp.scale)}
                     />
                   </G>
                 )}
 
-                {/* Etiquetas de países principales en Nivel 1 (doble pasada: halo oscuro + relleno blanco nítido) */}
-                {viewLevel === 'global' &&
-                  geometry.countries.map((country) => {
-                    const boxW = country.bounds[1][0] - country.bounds[0][0];
-                    if (boxW < 24) return null;
-                    const fontSize = Math.max(6.2, Math.min(11.5, boxW * 0.12));
-                    const label = country.name.toUpperCase();
-                    return (
-                      <G key={`label-${country.id}`} pointerEvents="none">
-                        <SvgText
-                          x={country.centroid[0]}
-                          y={country.centroid[1]}
-                          fill="none"
-                          stroke="#120e08"
-                          strokeWidth={2.2}
-                          strokeLinejoin="round"
-                          fontSize={fontSize}
-                          fontWeight="900"
-                          textAnchor="middle"
-                        >
-                          {label}
-                        </SvgText>
-                        <SvgText
-                          x={country.centroid[0]}
-                          y={country.centroid[1]}
-                          fill="#ffffff"
-                          fontSize={fontSize}
-                          fontWeight="900"
-                          textAnchor="middle"
-                        >
-                          {label}
-                        </SvgText>
-                      </G>
-                    );
-                  })}
+                {/* Etiquetas de países: SIEMPRE visibles, adaptadas al zoom */}
+                {geometry.countries.map((country) => {
+                  const [[minX, minY], [maxX, maxY]] = country.bounds;
+                  if (maxX < vp.minX || minX > vp.maxX || maxY < vp.minY || minY > vp.maxY) {
+                    return null;
+                  }
+                  const screenBoxW = (maxX - minX) * vp.scale;
+                  if (screenBoxW < 24) return null;
+                  const fontSize = Math.max(5.5, Math.min(12, screenBoxW * 0.11)) / vp.scale;
+                  const label = country.name.toUpperCase();
+                  const opacity = showProvinceLabelsNow ? 0.52 : 1;
+                  return (
+                    <G key={`label-${country.id}`} opacity={opacity} pointerEvents="none">
+                      <SvgText
+                        x={country.centroid[0]}
+                        y={country.centroid[1]}
+                        fill="none"
+                        stroke="#120e08"
+                        strokeWidth={2.2 / vp.scale}
+                        strokeLinejoin="round"
+                        fontSize={fontSize}
+                        fontWeight="900"
+                        textAnchor="middle"
+                      >
+                        {label}
+                      </SvgText>
+                      <SvgText
+                        x={country.centroid[0]}
+                        y={country.centroid[1]}
+                        fill="#ffffff"
+                        fontSize={fontSize}
+                        fontWeight="900"
+                        textAnchor="middle"
+                      >
+                        {label}
+                      </SvgText>
+                    </G>
+                  );
+                })}
 
-                {/* Etiquetas de provincias en Nivel 2 (halo oscuro + texto nítido) */}
-                {viewLevel === 'national' &&
-                  activeProvinces.map((prov) => {
-                    const boxW = prov.bounds[1][0] - prov.bounds[0][0];
-                    if (boxW < 3.5 && selectedProvinceId !== prov.id) return null;
+                {/* Etiquetas de provincias visibles al acercar */}
+                {showProvinceLabelsNow &&
+                  visibleProvinces.map((prov) => {
+                    const screenBoxW = (prov.bounds[1][0] - prov.bounds[0][0]) * vp.scale;
                     const isSel = selectedProvinceId === prov.id;
+                    if (screenBoxW < 22 && !isSel) return null;
+                    const fontSize = Math.max(7.5, Math.min(11, screenBoxW * 0.12)) / vp.scale;
                     return (
                       <G key={`plabel-${prov.id}`} pointerEvents="none">
                         <SvgText
@@ -328,9 +326,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                           y={prov.centroid[1]}
                           fill="none"
                           stroke="#120e08"
-                          strokeWidth={1.1}
+                          strokeWidth={1.6 / vp.scale}
                           strokeLinejoin="round"
-                          fontSize={3.6}
+                          fontSize={fontSize}
                           fontWeight="800"
                           textAnchor="middle"
                         >
@@ -340,7 +338,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                           x={prov.centroid[0]}
                           y={prov.centroid[1]}
                           fill={isSel ? '#fef08a' : '#ffffff'}
-                          fontSize={3.6}
+                          fontSize={fontSize}
                           fontWeight="800"
                           textAnchor="middle"
                         >

@@ -1,9 +1,18 @@
 import type { CameraTarget, MapBounds } from '../types/map';
 
-export const MIN_ZOOM = 0.85;
-export const MAX_ZOOM = 6.5;
-export const NATIONAL_LOD_ZOOM_THRESHOLD = 1.85;
+export const MIN_ZOOM = 1.0;
+export const MAX_ZOOM = 10.0;
+export const PROVINCE_CULLING_ZOOM = 1.75;
+export const PROVINCE_LABEL_ZOOM = 2.1;
 export const CAMERA_ANIMATION_MS = 600;
+
+export interface ViewportRect {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  scale: number;
+}
 
 /** Limita un número dentro de [min, max] (ejecutable en UI thread) */
 export function clampWorklet(value: number, min: number, max: number): number {
@@ -12,7 +21,8 @@ export function clampWorklet(value: number, min: number, max: number): number {
 }
 
 /**
- * Restringe translateX y translateY para que el mapa nunca se pierda fuera de pantalla.
+ * Restringe translateX y translateY asumiendo transformOrigin en el centro de Animated.View.
+ * Permite desplazarse libremente en las 4 direcciones sin salirse nunca de los bordes del mapa.
  */
 export function clampTranslationWorklet(
   tx: number,
@@ -22,37 +32,30 @@ export function clampTranslationWorklet(
   viewportHeight: number
 ): { x: number; y: number } {
   'worklet';
-  const scaledW = viewportWidth * scale;
-  const scaledH = viewportHeight * scale;
-  const marginX = viewportWidth * 0.35;
-  const marginY = viewportHeight * 0.35;
-
-  const minX = Math.min(marginX, viewportWidth - scaledW - marginX);
-  const maxX = Math.max(-marginX, marginX);
-  const minY = Math.min(marginY, viewportHeight - scaledH - marginY);
-  const maxY = Math.max(-marginY, marginY);
-
+  const maxOffsetX = (viewportWidth * Math.max(0, scale - 1)) / 2;
+  const maxOffsetY = (viewportHeight * Math.max(0, scale - 1)) / 2;
   return {
-    x: clampWorklet(tx, minX, maxX),
-    y: clampWorklet(ty, minY, maxY),
+    x: clampWorklet(tx, -maxOffsetX, maxOffsetX),
+    y: clampWorklet(ty, -maxOffsetY, maxOffsetY),
   };
 }
 
 /**
- * Calcula translateX, translateY y scale para encuadrar un bounding box con padding.
+ * Calcula translateX, translateY y scale para centrar un país o provincia
+ * con precisión exacta sobre el origen central de Animated.View.
  */
 export function computeFocusTarget(
   bounds: MapBounds,
   viewportWidth: number,
   viewportHeight: number,
-  padding = 72
+  padding = 64
 ): CameraTarget {
   const [[minX, minY], [maxX, maxY]] = bounds;
-  const boxW = Math.max(1, maxX - minX);
-  const boxH = Math.max(1, maxY - minY);
+  const boxW = Math.max(8, maxX - minX);
+  const boxH = Math.max(8, maxY - minY);
 
-  const availW = Math.max(1, viewportWidth - padding * 2);
-  const availH = Math.max(1, viewportHeight - padding * 2);
+  const availW = Math.max(40, viewportWidth - padding * 2);
+  const availH = Math.max(40, viewportHeight - padding * 2);
 
   const rawScale = Math.min(availW / boxW, availH / boxH);
   const scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, rawScale));
@@ -60,8 +63,36 @@ export function computeFocusTarget(
   const centerX = (minX + maxX) / 2;
   const centerY = (minY + maxY) / 2;
 
-  const translateX = viewportWidth / 2 - centerX * scale;
-  const translateY = viewportHeight / 2 - centerY * scale;
+  const rawTx = (viewportWidth / 2 - centerX) * scale;
+  const rawTy = (viewportHeight / 2 - centerY) * scale;
+  const maxOffsetX = (viewportWidth * Math.max(0, scale - 1)) / 2;
+  const maxOffsetY = (viewportHeight * Math.max(0, scale - 1)) / 2;
 
-  return { translateX, translateY, scale };
+  return {
+    translateX: Math.max(-maxOffsetX, Math.min(maxOffsetX, rawTx)),
+    translateY: Math.max(-maxOffsetY, Math.min(maxOffsetY, rawTy)),
+    scale,
+  };
+}
+
+/** Calcula el rectángulo visible del mapa en coordenadas SVG para culling de provincias */
+export function computeViewportRect(
+  tx: number,
+  ty: number,
+  scale: number,
+  viewportWidth: number,
+  viewportHeight: number
+): ViewportRect {
+  const safeScale = Math.max(MIN_ZOOM, scale);
+  const halfW = viewportWidth / 2;
+  const halfH = viewportHeight / 2;
+  const margin = 12 / safeScale;
+
+  return {
+    minX: halfW + (-halfW - tx) / safeScale - margin,
+    maxX: halfW + (halfW - tx) / safeScale + margin,
+    minY: halfH + (-halfH - ty) / safeScale - margin,
+    maxY: halfH + (halfH - ty) / safeScale + margin,
+    scale: safeScale,
+  };
 }

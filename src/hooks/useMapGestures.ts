@@ -8,40 +8,34 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 import type { MapCameraController } from './useMapCamera';
-import {
-  clampTranslationWorklet,
-  clampWorklet,
-  MAX_ZOOM,
-  MIN_ZOOM,
-  NATIONAL_LOD_ZOOM_THRESHOLD,
-} from '../utils/camera';
+import { clampTranslationWorklet, clampWorklet, MAX_ZOOM, MIN_ZOOM } from '../utils/camera';
 
 interface UseMapGesturesParams {
   camera: MapCameraController;
   viewportWidth: number;
   viewportHeight: number;
-  onZoomThresholdCrossed: (centerX: number, centerY: number, currentScale: number) => void;
 }
 
 /**
- * Configura Pan (con decay y clamp), Pinch (anclado al punto focal) y DoubleTap
- * ejecutándose 100% en el UI thread mediante worklets.
+ * Pan libre en 4 direcciones con inercia y límites, Pinch focal centrado y Doble Tap.
+ * Actualiza el viewport de culling SOLO al finalizar un gesto (runOnJS en onEnd), nunca por frame.
  */
 export function useMapGestures({
   camera,
   viewportWidth,
   viewportHeight,
-  onZoomThresholdCrossed,
 }: UseMapGesturesParams) {
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
   const startScale = useSharedValue(1);
-  const focalOriginX = useSharedValue(0);
-  const focalOriginY = useSharedValue(0);
+  const focalMapX = useSharedValue(0);
+  const focalMapY = useSharedValue(0);
 
   return useMemo(() => {
+    const syncViewport = camera.updateViewportRect;
+
     const panGesture = Gesture.Pan()
-      .minDistance(6)
+      .minDistance(5)
       .onStart(() => {
         startX.value = camera.translateX.value;
         startY.value = camera.translateY.value;
@@ -59,26 +53,33 @@ export function useMapGestures({
       })
       .onEnd((e) => {
         camera.lastPanEndMs.value = Date.now();
-        const scaledW = viewportWidth * camera.scale.value;
-        const scaledH = viewportHeight * camera.scale.value;
-        const marginX = viewportWidth * 0.35;
-        const marginY = viewportHeight * 0.35;
+        const maxOffsetX = (viewportWidth * Math.max(0, camera.scale.value - 1)) / 2;
+        const maxOffsetY = (viewportHeight * Math.max(0, camera.scale.value - 1)) / 2;
 
-        const minX = Math.min(marginX, viewportWidth - scaledW - marginX);
-        const maxX = Math.max(-marginX, marginX);
-        const minY = Math.min(marginY, viewportHeight - scaledH - marginY);
-        const maxY = Math.max(-marginY, marginY);
-
-        camera.translateX.value = withDecay({
-          velocity: e.velocityX,
-          deceleration: 0.994,
-          clamp: [minX, maxX],
-        });
+        camera.translateX.value = withDecay(
+          {
+            velocity: e.velocityX,
+            deceleration: 0.992,
+            clamp: [-maxOffsetX, maxOffsetX],
+          },
+          () => {
+            runOnJS(syncViewport)(
+              camera.translateX.value,
+              camera.translateY.value,
+              camera.scale.value
+            );
+          }
+        );
         camera.translateY.value = withDecay({
           velocity: e.velocityY,
-          deceleration: 0.994,
-          clamp: [minY, maxY],
+          deceleration: 0.992,
+          clamp: [-maxOffsetY, maxOffsetY],
         });
+        runOnJS(syncViewport)(
+          camera.translateX.value,
+          camera.translateY.value,
+          camera.scale.value
+        );
       });
 
     const pinchGesture = Gesture.Pinch()
@@ -86,13 +87,17 @@ export function useMapGestures({
         startScale.value = camera.scale.value;
         startX.value = camera.translateX.value;
         startY.value = camera.translateY.value;
-        focalOriginX.value = (e.focalX - camera.translateX.value) / camera.scale.value;
-        focalOriginY.value = (e.focalY - camera.translateY.value) / camera.scale.value;
+        const dx = e.focalX - viewportWidth / 2;
+        const dy = e.focalY - viewportHeight / 2;
+        focalMapX.value = (dx - camera.translateX.value) / camera.scale.value;
+        focalMapY.value = (dy - camera.translateY.value) / camera.scale.value;
       })
       .onUpdate((e) => {
         const nextScale = clampWorklet(startScale.value * e.scale, MIN_ZOOM, MAX_ZOOM);
-        const rawTx = e.focalX - focalOriginX.value * nextScale;
-        const rawTy = e.focalY - focalOriginY.value * nextScale;
+        const dx = e.focalX - viewportWidth / 2;
+        const dy = e.focalY - viewportHeight / 2;
+        const rawTx = dx - focalMapX.value * nextScale;
+        const rawTy = dy - focalMapY.value * nextScale;
         const clamped = clampTranslationWorklet(
           rawTx,
           rawTy,
@@ -106,11 +111,11 @@ export function useMapGestures({
       })
       .onEnd(() => {
         camera.lastPanEndMs.value = Date.now();
-        if (camera.scale.value >= NATIONAL_LOD_ZOOM_THRESHOLD) {
-          const mapCenterX = (viewportWidth / 2 - camera.translateX.value) / camera.scale.value;
-          const mapCenterY = (viewportHeight / 2 - camera.translateY.value) / camera.scale.value;
-          runOnJS(onZoomThresholdCrossed)(mapCenterX, mapCenterY, camera.scale.value);
-        }
+        runOnJS(syncViewport)(
+          camera.translateX.value,
+          camera.translateY.value,
+          camera.scale.value
+        );
       });
 
     const doubleTapGesture = Gesture.Tap()
@@ -118,12 +123,14 @@ export function useMapGestures({
       .maxDuration(250)
       .onEnd((e, success) => {
         if (!success) return;
-        const nextScale = clampWorklet(camera.scale.value * 1.8, MIN_ZOOM, MAX_ZOOM);
-        const mapPointX = (e.x - camera.translateX.value) / camera.scale.value;
-        const mapPointY = (e.y - camera.translateY.value) / camera.scale.value;
+        const nextScale = clampWorklet(camera.scale.value * 2.0, MIN_ZOOM, MAX_ZOOM);
+        const dx = e.x - viewportWidth / 2;
+        const dy = e.y - viewportHeight / 2;
+        const mapOffsetX = (dx - camera.translateX.value) / camera.scale.value;
+        const mapOffsetY = (dy - camera.translateY.value) / camera.scale.value;
         const clamped = clampTranslationWorklet(
-          e.x - mapPointX * nextScale,
-          e.y - mapPointY * nextScale,
+          dx - mapOffsetX * nextScale,
+          dy - mapOffsetY * nextScale,
           nextScale,
           viewportWidth,
           viewportHeight
@@ -132,10 +139,7 @@ export function useMapGestures({
         camera.scale.value = withTiming(nextScale, cfg);
         camera.translateX.value = withTiming(clamped.x, cfg);
         camera.translateY.value = withTiming(clamped.y, cfg);
-
-        if (nextScale >= NATIONAL_LOD_ZOOM_THRESHOLD) {
-          runOnJS(onZoomThresholdCrossed)(mapPointX, mapPointY, nextScale);
-        }
+        runOnJS(syncViewport)(clamped.x, clamped.y, nextScale);
       });
 
     return Gesture.Simultaneous(panGesture, pinchGesture, doubleTapGesture);
@@ -143,11 +147,10 @@ export function useMapGestures({
     camera,
     viewportWidth,
     viewportHeight,
-    onZoomThresholdCrossed,
     startX,
     startY,
     startScale,
-    focalOriginX,
-    focalOriginY,
+    focalMapX,
+    focalMapY,
   ]);
 }
