@@ -12,6 +12,8 @@ import { getRelationLabel } from '../../engine/diplomacy';
 import { UN_RESOLUTIONS } from '../../engine/un';
 import { SPACE_MISSIONS } from '../../engine/space';
 import { NATIONAL_LAWS } from '../../engine/laws';
+import { SPY_OPERATIONS } from '../../engine/intelligence';
+import { MISSIONS_CATALOG } from '../../engine/missions';
 import type { CabinetTab } from '../../types/game';
 
 const TABS: { id: CabinetTab; label: string }[] = [
@@ -20,30 +22,36 @@ const TABS: { id: CabinetTab; label: string }[] = [
   { id: 'diplomacy', label: '🤝 Diplomacia/ONU' },
   { id: 'laws', label: '⚖️ Leyes' },
   { id: 'space', label: '🚀 Espacio' },
+  { id: 'missions', label: '🏆 Misiones' },
 ];
 
 /**
- * Panel unificado de Gabinete Presidencial (Fases 9–16) estilo Modern Age 2.
+ * Panel unificado de Gabinete Presidencial (Fases 9–17) estilo Modern Age 2.
  */
 export const CabinetModal: React.FC = () => {
-  const tab = useGameStore((s) => s.cabinetTab);
-  const setTab = useGameStore((s) => s.setCabinetTab);
-  const research = useGameStore((s) => s.research);
-  const military = useGameStore((s) => s.military);
-  const diplomacy = useGameStore((s) => s.diplomacy);
-  const un = useGameStore((s) => s.un);
-  const space = useGameStore((s) => s.space);
-  const laws = useGameStore((s) => s.laws);
-  const countries = useGameStore((s) => s.countries);
-  const startResearch = useGameStore((s) => s.startResearch);
-  const instantFinishResearch = useGameStore((s) => s.instantFinishResearch);
-  const trainMilitaryUnit = useGameStore((s) => s.trainMilitaryUnit);
-  const improveRelations = useGameStore((s) => s.improveRelations);
-  const signTradePact = useGameStore((s) => s.signTradePact);
-  const signAlliance = useGameStore((s) => s.signAlliance);
-  const passUnResolution = useGameStore((s) => s.passUnResolution);
-  const enactLaw = useGameStore((s) => s.enactLaw);
-  const launchSpaceMission = useGameStore((s) => s.launchSpaceMission);
+  const fullState = useGameStore((s) => s);
+  const tab = fullState.cabinetTab;
+  const setTab = fullState.setCabinetTab;
+  const research = fullState.research;
+  const military = fullState.military;
+  const diplomacy = fullState.diplomacy;
+  const un = fullState.un;
+  const space = fullState.space;
+  const laws = fullState.laws;
+  const intelligence = fullState.intelligence;
+  const missions = fullState.missions;
+  const countries = fullState.countries;
+  const startResearch = fullState.startResearch;
+  const instantFinishResearch = fullState.instantFinishResearch;
+  const trainMilitaryUnit = fullState.trainMilitaryUnit;
+  const improveRelations = fullState.improveRelations;
+  const signTradePact = fullState.signTradePact;
+  const signAlliance = fullState.signAlliance;
+  const passUnResolution = fullState.passUnResolution;
+  const enactLaw = fullState.enactLaw;
+  const runSpyOperation = fullState.runSpyOperation;
+  const claimMission = fullState.claimMission;
+  const launchSpaceMission = fullState.launchSpaceMission;
 
   if (!tab) return null;
 
@@ -275,6 +283,58 @@ export const CabinetModal: React.FC = () => {
                   </View>
                 );
               })}
+            </View>
+          )}
+
+          {tab === 'missions' && (
+            <View style={styles.list}>
+              <Text style={styles.summary}>
+                🏆 Misiones Nacionales ({missions.claimedIds.length}/{MISSIONS_CATALOG.length} reclamadas)
+              </Text>
+              {MISSIONS_CATALOG.map((m) => {
+                const claimed = missions.claimedIds.includes(m.id);
+                const ready = !claimed && m.isCompleted(fullState);
+                return (
+                  <View key={m.id} style={styles.itemRow}>
+                    <View style={styles.itemInfo}>
+                      <Text style={styles.itemTitle}>{m.title}</Text>
+                      <Text style={styles.itemSub}>
+                        {m.description} · +${m.rewardDollars} y +{m.rewardDiamonds} 💎
+                      </Text>
+                    </View>
+                    <Pressable
+                      disabled={!ready}
+                      onPress={() => claimMission(m.id)}
+                      style={[
+                        styles.actionBtn,
+                        claimed && styles.doneBtn,
+                        ready && styles.diamondBtn,
+                      ]}
+                    >
+                      <Text style={styles.actionText}>
+                        {claimed ? 'Reclamada' : ready ? 'Reclamar' : 'En curso'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+
+              <Text style={styles.summary}>
+                🕵️ Agencia de Inteligencia ({intelligence.operationsCount} ops)
+              </Text>
+              {SPY_OPERATIONS.map((op) => (
+                <View key={op.id} style={styles.itemRow}>
+                  <View style={styles.itemInfo}>
+                    <Text style={styles.itemTitle}>{op.title}</Text>
+                    <Text style={styles.itemSub}>
+                      {op.description} · ${op.costDollars} y {op.costPP} PP
+                    </Text>
+                  </View>
+                  <Pressable onPress={() => runSpyOperation(op.id)} style={styles.actionBtn}>
+                    <Text style={styles.actionText}>Ejecutar</Text>
+                  </Pressable>
+                </View>
+              ))}
             </View>
           )}
         </ScrollView>

@@ -3,8 +3,10 @@ import { buildInitialWorldGameData } from '../data/worldMapAdapter';
 import { advanceDay } from '../engine/advanceDay';
 import { INITIAL_DIPLOMACY } from '../engine/diplomacy';
 import { INITIAL_ECONOMY } from '../engine/economy';
+import { INITIAL_INTELLIGENCE, SPY_OPERATIONS, type SpyOperation } from '../engine/intelligence';
 import { computeLawMilitaryMultiplier, INITIAL_LAWS, NATIONAL_LAWS } from '../engine/laws';
 import { computeMilitaryPower, INITIAL_MILITARY, MILITARY_CATALOG } from '../engine/military';
+import { INITIAL_MISSIONS, MISSIONS_CATALOG } from '../engine/missions';
 import { hashState } from '../engine/random';
 import { INITIAL_RESEARCH, TECH_CATALOG } from '../engine/research';
 import { INITIAL_SOCIETY } from '../engine/society';
@@ -54,6 +56,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   un: INITIAL_UN,
   space: INITIAL_SPACE,
   laws: INITIAL_LAWS,
+  intelligence: INITIAL_INTELLIGENCE,
+  missions: INITIAL_MISSIONS,
   newsFeed: [
     {
       id: 'news_init',
@@ -549,6 +553,95 @@ export const useGameStore = create<GameState>((set, get) => ({
         lastFeedback: {
           id: Date.now(),
           message: `⚖️ Ley promulgada: ${law.title}.`,
+          type: 'success',
+        },
+      };
+    }),
+
+  runSpyOperation: (opId: SpyOperation['id']) =>
+    set((state) => {
+      const player = state.countries[state.playerCountryId];
+      const op = SPY_OPERATIONS.find((o) => o.id === opId);
+      if (!player || !op) return state;
+      if (player.treasury < op.costDollars || player.politicalPower < op.costPP) {
+        return {
+          lastFeedback: {
+            id: Date.now(),
+            message: `Requiere $${op.costDollars} y ${op.costPP} PP.`,
+            type: 'error',
+          },
+        };
+      }
+
+      let nextProvinces = state.provinces;
+      let nextCorruption = state.economy.corruption;
+      let nextDiamonds = state.diamonds;
+      let report = `Operación "${op.title}" completada con éxito.`;
+
+      if (opId === 'intel_recon') {
+        nextDiamonds += 5;
+        report = 'Reconocimiento exitoso: defensas vecinas mapeadas (+5 💎).';
+      } else if (opId === 'intel_sabotage' && state.selectedProvinceId) {
+        const target = state.provinces[state.selectedProvinceId];
+        if (target && target.countryId !== player.id) {
+          nextProvinces = {
+            ...state.provinces,
+            [target.id]: {
+              ...target,
+              manpower: Math.max(2, Math.round(target.manpower * 0.65)),
+              stability: Math.max(10, target.stability - 12),
+            },
+          };
+          report = `Sabotaje en ${target.name}: guarnición reducida 35%.`;
+        }
+      } else if (opId === 'intel_counter') {
+        nextCorruption = Math.max(0, nextCorruption - 4);
+        report = 'Red de contraespionaje activa (-4% corrupción).';
+      }
+
+      return {
+        countries: {
+          ...state.countries,
+          [player.id]: {
+            ...player,
+            treasury: player.treasury - op.costDollars,
+            politicalPower: player.politicalPower - op.costPP,
+          },
+        },
+        provinces: nextProvinces,
+        diamonds: nextDiamonds,
+        economy: { ...state.economy, corruption: nextCorruption },
+        intelligence: {
+          counterIntelActive: state.intelligence.counterIntelActive || opId === 'intel_counter',
+          operationsCount: state.intelligence.operationsCount + 1,
+          lastIntelReport: report,
+        },
+        lastFeedback: { id: Date.now(), message: `🕵️ ${report}`, type: 'success' },
+      };
+    }),
+
+  claimMission: (missionId: string) =>
+    set((state) => {
+      const player = state.countries[state.playerCountryId];
+      const mission = MISSIONS_CATALOG.find((m) => m.id === missionId);
+      if (!player || !mission || state.missions.claimedIds.includes(missionId)) return state;
+      if (!mission.isCompleted(state)) return state;
+
+      return {
+        countries: {
+          ...state.countries,
+          [player.id]: {
+            ...player,
+            treasury: player.treasury + mission.rewardDollars,
+          },
+        },
+        diamonds: state.diamonds + mission.rewardDiamonds,
+        missions: {
+          claimedIds: [...state.missions.claimedIds, mission.id],
+        },
+        lastFeedback: {
+          id: Date.now(),
+          message: `🏆 Recompensa reclamada: +$${mission.rewardDollars} y +${mission.rewardDiamonds} 💎`,
           type: 'success',
         },
       };

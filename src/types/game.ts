@@ -2,14 +2,16 @@ import type { WorldNewsItem } from '../engine/ai';
 import type { CalendarDate } from '../engine/clock';
 import type { DiplomacyState } from '../engine/diplomacy';
 import type { EconomicEvent, EconomyState } from '../engine/economy';
+import type { IntelligenceState, SpyOperation } from '../engine/intelligence';
 import type { LawsState } from '../engine/laws';
 import type { MilitaryState, UnitTypeId } from '../engine/military';
+import type { MissionsState } from '../engine/missions';
 import type { ResearchState } from '../engine/research';
 import type { SocietyState } from '../engine/society';
 import type { UnState } from '../engine/un';
 import type { SpaceState } from '../engine/space';
 
-export type CabinetTab = 'research' | 'military' | 'diplomacy' | 'laws' | 'space';
+export type CabinetTab = 'research' | 'military' | 'diplomacy' | 'laws' | 'space' | 'missions';
 
 export type ResourceType = 'grain' | 'iron' | 'oil' | 'tech' | 'wine' | 'timber';
 
@@ -88,6 +90,8 @@ export interface GameState {
   un: UnState;
   space: SpaceState;
   laws: LawsState;
+  intelligence: IntelligenceState;
+  missions: MissionsState;
   newsFeed: WorldNewsItem[];
   atWarWith: string[];
   cabinetTab: CabinetTab | null;
@@ -132,6 +136,8 @@ export interface GameState {
   signAlliance: (targetCountryId: string) => void;
   passUnResolution: (resolutionId: string) => void;
   enactLaw: (lawId: string) => void;
+  runSpyOperation: (opId: SpyOperation['id']) => void;
+  claimMission: (missionId: string) => void;
   attackProvince: (provinceId: string) => void;
   launchSpaceMission: (missionId: string, useDiamonds?: boolean) => void;
   setCountryPickerOpen: (open: boolean) => void;
