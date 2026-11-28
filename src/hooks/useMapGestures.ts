@@ -14,16 +14,18 @@ interface UseMapGesturesParams {
   camera: MapCameraController;
   viewportWidth: number;
   viewportHeight: number;
+  onSingleTap?: (screenX: number, screenY: number) => void;
 }
 
 /**
- * Pan libre en 4 direcciones con inercia y límites, Pinch focal centrado y Doble Tap.
+ * Pan libre en 4 direcciones con inercia y límites, Pinch focal centrado, Doble Tap y Tap simple.
  * Actualiza el viewport de culling SOLO al finalizar un gesto (runOnJS en onEnd), nunca por frame.
  */
 export function useMapGestures({
   camera,
   viewportWidth,
   viewportHeight,
+  onSingleTap,
 }: UseMapGesturesParams) {
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
@@ -142,11 +144,21 @@ export function useMapGestures({
         runOnJS(syncViewport)(clamped.x, clamped.y, nextScale);
       });
 
-    return Gesture.Simultaneous(panGesture, pinchGesture, doubleTapGesture);
+    const singleTapGesture = Gesture.Tap()
+      .numberOfTaps(1)
+      .maxDuration(260)
+      .onEnd((e, success) => {
+        if (!success || !onSingleTap) return;
+        runOnJS(onSingleTap)(e.x, e.y);
+      });
+
+    const tapGestures = Gesture.Exclusive(doubleTapGesture, singleTapGesture);
+    return Gesture.Simultaneous(panGesture, pinchGesture, tapGestures);
   }, [
     camera,
     viewportWidth,
     viewportHeight,
+    onSingleTap,
     startX,
     startY,
     startScale,

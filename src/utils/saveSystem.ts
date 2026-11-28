@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { mmkvGetString, mmkvSetString } from '../game/persistence';
 
 const SAVE_KEY = 'atlas_imperio_save_v2';
 const AUTH_KEY = 'atlas_imperio_auth_v1';
@@ -32,7 +33,9 @@ export interface PersistedGamePayload {
 
 export async function saveAuthSession(session: AuthSession): Promise<void> {
   try {
-    await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(session));
+    const raw = JSON.stringify(session);
+    mmkvSetString(AUTH_KEY, raw);
+    await AsyncStorage.setItem(AUTH_KEY, raw);
   } catch {
     // Fallback silencioso
   }
@@ -40,6 +43,8 @@ export async function saveAuthSession(session: AuthSession): Promise<void> {
 
 export async function loadAuthSession(): Promise<AuthSession | null> {
   try {
+    const fast = mmkvGetString(AUTH_KEY);
+    if (fast) return JSON.parse(fast) as AuthSession;
     const raw = await AsyncStorage.getItem(AUTH_KEY);
     return raw ? (JSON.parse(raw) as AuthSession) : null;
   } catch {
@@ -49,7 +54,9 @@ export async function loadAuthSession(): Promise<AuthSession | null> {
 
 export async function saveGameSnapshotAsync(payload: PersistedGamePayload): Promise<boolean> {
   try {
-    await AsyncStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    const raw = JSON.stringify(payload);
+    mmkvSetString(SAVE_KEY, raw);
+    await AsyncStorage.setItem(SAVE_KEY, raw);
     return true;
   } catch {
     return false;
@@ -58,6 +65,8 @@ export async function saveGameSnapshotAsync(payload: PersistedGamePayload): Prom
 
 export async function loadGameSnapshotAsync(): Promise<PersistedGamePayload | null> {
   try {
+    const fast = mmkvGetString(SAVE_KEY);
+    if (fast) return JSON.parse(fast) as PersistedGamePayload;
     const raw = await AsyncStorage.getItem(SAVE_KEY);
     return raw ? (JSON.parse(raw) as PersistedGamePayload) : null;
   } catch {
@@ -65,12 +74,21 @@ export async function loadGameSnapshotAsync(): Promise<PersistedGamePayload | nu
   }
 }
 
-/** Wrappers síncronos para compatibilidad con acciones existentes del store */
+/** Wrappers síncronos para MMKV directo desde acciones del store */
 export function saveGameSnapshot(payload: PersistedGamePayload): boolean {
-  saveGameSnapshotAsync(payload).catch(() => {});
-  return true;
+  try {
+    mmkvSetString(SAVE_KEY, JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function loadGameSnapshot(): PersistedGamePayload | null {
-  return null;
+  try {
+    const raw = mmkvGetString(SAVE_KEY);
+    return raw ? (JSON.parse(raw) as PersistedGamePayload) : null;
+  } catch {
+    return null;
+  }
 }

@@ -5,6 +5,8 @@ import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-c
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { buildRealWorldGeometry } from './src/data/worldMapAdapter';
+import { mapChunkRepo } from './src/data/chunkLoader';
+import { TimestampGameClock, type ClockSpeed } from './src/game/clock';
 import { useMapCamera } from './src/hooks/useMapCamera';
 import { useGameStore } from './src/store/useGameStore';
 import { MapCanvas } from './src/components/map/MapCanvas';
@@ -83,25 +85,55 @@ function MainGameScreen({ initialCountryId }: MainGameScreenProps) {
 
   const camera = useMapCamera(safeW, safeH);
   const hasCenteredInitialRef = useRef(false);
+  const clockRef = useRef<TimestampGameClock | null>(null);
 
-  // Centrar la cámara suavemente en el país elegido al iniciar la partida
+  // centerOnRegion(initialCountryId): usa el polígono principal (primaryBbox) para países dispersos (USA, FRA, IDN)
   useEffect(() => {
     if (hasCenteredInitialRef.current) return;
+    mapChunkRepo.init();
+    const precomputed = mapChunkRepo.countriesById[initialCountryId];
+    if (precomputed) {
+      hasCenteredInitialRef.current = true;
+      const sx = safeW / mapChunkRepo.mapWidth;
+      const sy = safeH / mapChunkRepo.mapHeight;
+      const [minX, minY, maxX, maxY] = precomputed.primaryBbox;
+      camera.focusOn(
+        [
+          [minX * sx, minY * sy],
+          [maxX * sx, maxY * sy],
+        ],
+        64
+      );
+      return;
+    }
     const countryGeom = geometry.countriesById[initialCountryId];
     if (countryGeom) {
       hasCenteredInitialRef.current = true;
       camera.focusOn(countryGeom.bounds, 64);
     }
-  }, [geometry.countriesById, initialCountryId, camera]);
+  }, [geometry.countriesById, initialCountryId, camera, safeW, safeH]);
 
-  // Reloj de juego: 30 s reales = 1 día en 1x, respetando Pausa y velocidades
+  // Reloj de juego independiente del renderizado basado en timestamps reales (30s = 1 día) + AppState
   useEffect(() => {
-    if (speed === 0) return;
-    const interval = setInterval(() => {
-      tickDay();
-    }, SPEED_INTERVAL_MS[speed]);
-    return () => clearInterval(interval);
-  }, [speed, tickDay]);
+    const clock = new TimestampGameClock((days) => {
+      for (let i = 0; i < days; i++) {
+        tickDay();
+      }
+    });
+    const mappedSpeed: ClockSpeed = speed === 5 ? 4 : speed;
+    clock.start(mappedSpeed);
+    clockRef.current = clock;
+    return () => {
+      clock.stop();
+      clockRef.current = null;
+    };
+  }, [tickDay]);
+
+  useEffect(() => {
+    if (!clockRef.current) return;
+    const mappedSpeed: ClockSpeed = speed === 5 ? 4 : speed;
+    clockRef.current.setSpeed(mappedSpeed);
+  }, [speed]);
 
   // Autoguardado local en AsyncStorage cada vez que avanza el día
   useEffect(() => {

@@ -1,0 +1,106 @@
+{
+  "mapWidth": 2048,
+  "mapHeight": 1248,
+  "gridCols": 4,
+  "gridRows": 2,
+  "countryCount": 176,
+  "provinceCount": 4594,
+  "chunks": [
+    {
+      "id": "chunk_0_0",
+      "gx": 0,
+      "gy": 0,
+      "bbox": [
+        0,
+        0,
+        512,
+        624
+      ],
+      "provinceCount": 28
+    },
+    {
+      "id": "chunk_0_1",
+      "gx": 0,
+      "gy": 1,
+      "bbox": [
+        0,
+        624,
+        512,
+        1248
+      ],
+      "provinceCount": 105
+    },
+    {
+      "id": "chunk_1_0",
+      "gx": 1,
+      "gy": 0,
+      "bbox": [
+        512,
+        0,
+        1024,
+        624
+      ],
+      "provinceCount": 409
+    },
+    {
+      "id": "chunk_1_1",
+      "gx": 1,
+      "gy": 1,
+      "bbox": [
+        512,
+        624,
+        1024,
+        1248
+      ],
+      "provinceCount": 760
+    },
+    {
+      "id": "chunk_2_0",
+      "gx": 2,
+      "gy": 0,
+      "bbox": [
+        1024,
+        0,
+        1536,
+        624
+      ],
+      "provinceCount": 1723
+    },
+    {
+      "id": "chunk_2_1",
+      "gx": 2,
+      "gy": 1,
+      "bbox": [
+        1024,
+        624,
+        1536,
+        1248
+      ],
+      "provinceCount": 856
+    },
+    {
+      "id": "chunk_3_0",
+      "gx": 3,
+      "gy": 0,
+      "bbox": [
+        1536,
+        0,
+        2048,
+        624
+      ],
+      "provinceCount": 123
+    },
+    {
+      "id": "chunk_3_1",
+      "gx": 3,
+      "gy": 1,
+      "bbox": [
+        1536,
+        624,
+        2048,
+        1248
+      ],
+      "provinceCount": 590
+    }
+  ]
+}
