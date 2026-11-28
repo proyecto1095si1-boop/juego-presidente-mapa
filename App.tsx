@@ -1,243 +1,151 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  ActivityIndicator,
-  Platform,
-  useWindowDimensions,
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo } from 'react';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { WorldMap2D } from './src/components/WorldMap2D';
-import { GameHud } from './src/components/GameHud';
-import { ProcessedEntity, RawCountry, RawProvince } from './src/geo/projection';
+import { buildRealWorldGeometry } from './src/data/worldMapAdapter';
+import { useMapCamera } from './src/hooks/useMapCamera';
+import { useGameStore } from './src/store/useGameStore';
+import { MapCanvas } from './src/components/map/MapCanvas';
+import { GameHUD } from './src/components/hud/GameHUD';
 
-// Offline Geo Data
-import countriesJson from './assets/data/world_countries.json';
-import provincesJson from './assets/data/world_provinces.json';
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
 
-export default function App() {
-  const { width, height } = useWindowDimensions();
-  const isPortrait = height > width;
-
-  const [isLoading, setIsLoading] = useState(true);
-  const [countries, setCountries] = useState<RawCountry[]>([]);
-  const [provinces, setProvinces] = useState<RawProvince[]>([]);
-
-  // Selection
-  const [selectedProvince, setSelectedProvince] = useState<ProcessedEntity | null>(null);
-  const [selectedCountry, setSelectedCountry] = useState<ProcessedEntity | null>(null);
-
-  // Map Toggles
-  const [showProvinces, setShowProvinces] = useState(true);
-  const [showLabels, setShowLabels] = useState(true);
-  const [zoomLevel, setZoomLevel] = useState(1.15);
-  const [cameraTrigger, setCameraTrigger] = useState(0);
-
-  // Factions & Territory Control
-  const [activeFaction, setActiveFaction] = useState<'player' | 'enemy' | 'ally' | 'neutral'>(
-    'player'
-  );
-  const [provinceFactions, setProvinceFactions] = useState<
-    Record<string, 'player' | 'enemy' | 'ally' | 'neutral'>
-  >({});
-
-  // 1. Lock Screen Orientation to Landscape on Mobile
-  useEffect(() => {
-    async function lockLandscape() {
-      try {
-        if (ScreenOrientation && ScreenOrientation.lockAsync) {
-          await ScreenOrientation.lockAsync(
-            ScreenOrientation.OrientationLock.LANDSCAPE
-          );
-        }
-      } catch (err) {
-        console.warn('ScreenOrientation error or not supported on web:', err);
-      }
-    }
-    lockLandscape();
-  }, []);
-
-  // 2. Load Offline Geo Data
-  useEffect(() => {
-    try {
-      const rawCountries = countriesJson as RawCountry[];
-      const rawProvinces = provincesJson as RawProvince[];
-
-      setCountries(rawCountries);
-      setProvinces(rawProvinces);
-
-      // Pre-seed starter faction provinces for immersion (e.g. initial player domain)
-      const initialFactions: Record<string, 'player' | 'enemy' | 'ally' | 'neutral'> = {};
-      rawProvinces.slice(0, 150).forEach((p, idx) => {
-        if (idx % 8 === 0) initialFactions[p.i] = 'player';
-        else if (idx % 11 === 0) initialFactions[p.i] = 'enemy';
-        else if (idx % 19 === 0) initialFactions[p.i] = 'ally';
-      });
-      setProvinceFactions(initialFactions);
-
-      setIsLoading(false);
-    } catch (e) {
-      console.error('Error loading geo assets:', e);
-      setIsLoading(false);
-    }
-  }, []);
-
-  // 3. Game Statistics (territory dominance)
-  const stats = useMemo(() => {
-    let playerProvs = 0;
-    const countryControlledProvs: Record<string, number> = {};
-
-    Object.entries(provinceFactions).forEach(([provId, faction]) => {
-      if (faction === 'player') {
-        playerProvs++;
-      }
-    });
-
-    return {
-      playerProvinces: playerProvs,
-      playerCountries: Math.floor(playerProvs / 18),
-      totalProvinces: provinces.length,
-    };
-  }, [provinceFactions, provinces.length]);
-
-  const handleSelectProvince = (prov: ProcessedEntity | null, country: ProcessedEntity | null) => {
-    setSelectedProvince(prov);
-    setSelectedCountry(country);
-  };
-
-  const handleConquer = (provId: string, faction: 'player' | 'enemy' | 'ally' | 'neutral') => {
-    setProvinceFactions((prev) => ({
-      ...prev,
-      [provId]: faction,
-    }));
-  };
-
-  const handleZoomIn = () => {
-    setZoomLevel((prev) => Math.min(18.0, Number((prev * 1.35).toFixed(2))));
-  };
-
-  const handleZoomOut = () => {
-    setZoomLevel((prev) => Math.max(0.9, Number((prev * 0.75).toFixed(2))));
-  };
-
-  const handleResetCamera = () => {
-    setCameraTrigger((prev) => prev + 1);
-  };
-
-  if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <StatusBar hidden />
-        <ActivityIndicator size="large" color="#38bdf8" />
-        <Text style={styles.loadingText}>Cargando Atlas Mundial 2D...</Text>
-        <Text style={styles.loadingSub}>
-          Procesando más de 4,500 provincias y naciones
-        </Text>
-      </View>
-    );
+  static getDerivedStateFromError(error: Error) {
+    return { error };
   }
 
-  return (
-    <View style={styles.appContainer}>
-      <StatusBar hidden />
-
-      {/* Main 2D Interactive Canvas Map */}
-      <WorldMap2D
-        countriesData={countries}
-        provincesData={provinces}
-        selectedProvince={selectedProvince}
-        selectedCountry={selectedCountry}
-        onSelectProvince={handleSelectProvince}
-        showProvinces={showProvinces}
-        showLabels={showLabels}
-        provinceFactions={provinceFactions}
-        zoomLevel={zoomLevel}
-        onZoomChange={setZoomLevel}
-        cameraTrigger={cameraTrigger}
-      />
-
-      {/* Game HUD Overlay */}
-      <GameHud
-        selectedProvince={selectedProvince}
-        selectedCountry={selectedCountry}
-        onCloseInspector={() => {
-          setSelectedProvince(null);
-          setSelectedCountry(null);
-        }}
-        showProvinces={showProvinces}
-        onToggleProvinces={() => setShowProvinces(!showProvinces)}
-        showLabels={showLabels}
-        onToggleLabels={() => setShowLabels(!showLabels)}
-        onResetCamera={handleResetCamera}
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
-        zoomLevel={zoomLevel}
-        activeFaction={activeFaction}
-        onSelectFaction={setActiveFaction}
-        onConquer={handleConquer}
-        stats={stats}
-      />
-
-      {/* Mobile Portrait Orientation Prompt */}
-      {isPortrait && Platform.OS !== 'web' && (
-        <View style={styles.rotatePrompt}>
-          <Text style={{ fontSize: 32, marginBottom: 8 }}>📱↻</Text>
-          <Text style={styles.rotateTitle}>GIRA TU DISPOSITIVO</Text>
-          <Text style={styles.rotateDesc}>
-            Para la mejor experiencia de juego, juega en orientación horizontal.
-          </Text>
+  render() {
+    if (this.state.error) {
+      return (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorTitle}>Error en tiempo de ejecución:</Text>
+          <Text style={styles.errorMsg}>{String(this.state.error.message || this.state.error)}</Text>
         </View>
-      )}
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const SPEED_INTERVAL_MS: Record<1 | 2 | 5, number> = {
+  1: 1600,
+  2: 800,
+  5: 300,
+};
+
+function MainGameScreen() {
+  const { width, height } = useWindowDimensions();
+  const safeW = width > 0 ? width : 844;
+  const safeH = height > 0 ? height : 390;
+  const speed = useGameStore((s) => s.speed);
+  const tickDay = useGameStore((s) => s.tickDay);
+  const playerCountryId = useGameStore((s) => s.playerCountryId);
+  const countries = useGameStore((s) => s.countries);
+  const resetToGlobalStore = useGameStore((s) => s.resetToGlobal);
+  const selectProvince = useGameStore((s) => s.selectProvince);
+
+  // Calcula paths SVG y bounds de los 176 países y 4,594 provincias UNA vez
+  const geometry = useMemo(
+    () => buildRealWorldGeometry(safeW, safeH),
+    [safeW, safeH]
+  );
+
+  const camera = useMapCamera(safeW, safeH);
+
+  // Reloj de juego simulado gobernado por el store
+  useEffect(() => {
+    if (speed === 0) return;
+    const interval = setInterval(() => {
+      tickDay();
+    }, SPEED_INTERVAL_MS[speed]);
+    return () => clearInterval(interval);
+  }, [speed, tickDay]);
+
+  const handleGlobalView = useCallback(() => {
+    resetToGlobalStore();
+    camera.resetToGlobal(geometry.worldBounds);
+  }, [resetToGlobalStore, camera, geometry.worldBounds]);
+
+  const handleCenterCapital = useCallback(() => {
+    const player = countries[playerCountryId];
+    if (!player) return;
+    const capitalGeom = geometry.provincesById[player.capitalProvinceId];
+    if (!capitalGeom) return;
+    selectProvince(capitalGeom.id);
+    camera.centerOnCapital(capitalGeom.bounds);
+  }, [countries, playerCountryId, geometry.provincesById, selectProvince, camera]);
+
+  return (
+    <View style={styles.root}>
+      <StatusBar hidden />
+      <MapCanvas
+        width={safeW}
+        height={safeH}
+        geometry={geometry}
+        camera={camera}
+      />
+      <GameHUD
+        onGlobalView={handleGlobalView}
+        onCenterCapital={handleCenterCapital}
+      />
     </View>
   );
 }
 
+export default function App() {
+  useEffect(() => {
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {
+      // En navegador web puede no estar soportado; ignoramos de forma segura
+    });
+  }, []);
+
+  return (
+    <ErrorBoundary>
+      <GestureHandlerRootView style={styles.root}>
+        <SafeAreaProvider
+          initialMetrics={
+            initialWindowMetrics ?? {
+              frame: { x: 0, y: 0, width: 844, height: 390 },
+              insets: { top: 0, left: 0, right: 0, bottom: 0 },
+            }
+          }
+        >
+          <MainGameScreen />
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    </ErrorBoundary>
+  );
+}
+
 const styles = StyleSheet.create({
-  appContainer: {
+  root: {
     flex: 1,
-    backgroundColor: '#071422',
     width: '100%',
     height: '100%',
-    overflow: 'hidden',
+    backgroundColor: '#0c2844',
   },
-  loadingContainer: {
+  errorBox: {
     flex: 1,
-    backgroundColor: '#071422',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  loadingText: {
-    color: '#38bdf8',
-    fontSize: 16,
-    fontWeight: '700',
-    marginTop: 14,
-  },
-  loadingSub: {
-    color: '#94a3b8',
-    fontSize: 12,
-    marginTop: 4,
-  },
-  rotatePrompt: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(7, 20, 34, 0.95)',
+    backgroundColor: '#1e1b2e',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    zIndex: 9999,
   },
-  rotateTitle: {
-    color: '#ffffff',
+  errorTitle: {
+    color: '#f87171',
     fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 6,
+    fontWeight: '800',
+    marginBottom: 8,
   },
-  rotateDesc: {
-    color: '#94a3b8',
-    fontSize: 12,
+  errorMsg: {
+    color: '#f8fafc',
+    fontSize: 13,
     textAlign: 'center',
-    maxWidth: 240,
   },
 });
