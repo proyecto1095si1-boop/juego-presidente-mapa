@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, {
@@ -271,85 +271,68 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                     />
                   </G>
                 )}
-
-                {/* Etiquetas de países: SIEMPRE visibles, adaptadas al zoom */}
-                {geometry.countries.map((country) => {
-                  const [[minX, minY], [maxX, maxY]] = country.bounds;
-                  if (maxX < vp.minX || minX > vp.maxX || maxY < vp.minY || minY > vp.maxY) {
-                    return null;
-                  }
-                  const screenBoxW = (maxX - minX) * vp.scale;
-                  if (screenBoxW < 24) return null;
-                  const fontSize = Math.max(5.5, Math.min(12, screenBoxW * 0.11)) / vp.scale;
-                  const label = country.name.toUpperCase();
-                  const opacity = showProvinceLabelsNow ? 0.52 : 1;
-                  return (
-                    <G key={`label-${country.id}`} opacity={opacity} pointerEvents="none">
-                      <SvgText
-                        x={country.centroid[0]}
-                        y={country.centroid[1]}
-                        fill="none"
-                        stroke="#120e08"
-                        strokeWidth={2.2 / vp.scale}
-                        strokeLinejoin="round"
-                        fontSize={fontSize}
-                        fontWeight="900"
-                        textAnchor="middle"
-                      >
-                        {label}
-                      </SvgText>
-                      <SvgText
-                        x={country.centroid[0]}
-                        y={country.centroid[1]}
-                        fill="#ffffff"
-                        fontSize={fontSize}
-                        fontWeight="900"
-                        textAnchor="middle"
-                      >
-                        {label}
-                      </SvgText>
-                    </G>
-                  );
-                })}
-
-                {/* Etiquetas de provincias visibles al acercar */}
-                {showProvinceLabelsNow &&
-                  visibleProvinces.map((prov) => {
-                    const screenBoxW = (prov.bounds[1][0] - prov.bounds[0][0]) * vp.scale;
-                    const isSel = selectedProvinceId === prov.id;
-                    if (screenBoxW < 22 && !isSel) return null;
-                    const fontSize = Math.max(7.5, Math.min(11, screenBoxW * 0.12)) / vp.scale;
-                    return (
-                      <G key={`plabel-${prov.id}`} pointerEvents="none">
-                        <SvgText
-                          x={prov.centroid[0]}
-                          y={prov.centroid[1]}
-                          fill="none"
-                          stroke="#120e08"
-                          strokeWidth={1.6 / vp.scale}
-                          strokeLinejoin="round"
-                          fontSize={fontSize}
-                          fontWeight="800"
-                          textAnchor="middle"
-                        >
-                          {prov.name}
-                        </SvgText>
-                        <SvgText
-                          x={prov.centroid[0]}
-                          y={prov.centroid[1]}
-                          fill={isSel ? '#fef08a' : '#ffffff'}
-                          fontSize={fontSize}
-                          fontWeight="800"
-                          textAnchor="middle"
-                        >
-                          {prov.name}
-                        </SvgText>
-                      </G>
-                    );
-                  })}
               </G>
             </Svg>
           </Animated.View>
+
+          {/* CAPA SCREEN-SPACE 1:1 (FUERA DEL SCALE): letras 100% nítidas en cualquier nivel de zoom */}
+          <View style={styles.labelsOverlay} pointerEvents="none">
+            {geometry.countries.map((country) => {
+              const [[minX, minY], [maxX, maxY]] = country.bounds;
+              if (maxX < vp.minX || minX > vp.maxX || maxY < vp.minY || minY > vp.maxY) {
+                return null;
+              }
+              const screenBoxW = (maxX - minX) * vp.scale;
+              if (screenBoxW < 34) return null;
+              const sx = width / 2 + (country.centroid[0] - width / 2) * vp.scale + vp.tx;
+              const sy = height / 2 + (country.centroid[1] - height / 2) * vp.scale + vp.ty;
+              if (sx < 10 || sx > width - 10 || sy < 10 || sy > height - 10) return null;
+              const fontSize = Math.round(Math.max(10, Math.min(15, screenBoxW * 0.11)));
+              return (
+                <Text
+                  key={`clbl-${country.id}`}
+                  style={[
+                    styles.countryLabel,
+                    {
+                      left: sx - 70,
+                      top: sy - 9,
+                      fontSize,
+                      opacity: showProvinceLabelsNow ? 0.45 : 1,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {country.name.toUpperCase()}
+                </Text>
+              );
+            })}
+
+            {showProvinceLabelsNow &&
+              visibleProvinces.map((prov) => {
+                const screenBoxW = (prov.bounds[1][0] - prov.bounds[0][0]) * vp.scale;
+                const isSel = selectedProvinceId === prov.id;
+                if (screenBoxW < 28 && !isSel) return null;
+                const sx = width / 2 + (prov.centroid[0] - width / 2) * vp.scale + vp.tx;
+                const sy = height / 2 + (prov.centroid[1] - height / 2) * vp.scale + vp.ty;
+                if (sx < 10 || sx > width - 10 || sy < 10 || sy > height - 10) return null;
+                return (
+                  <Text
+                    key={`plbl-${prov.id}`}
+                    style={[
+                      styles.provLabel,
+                      {
+                        left: sx - 60,
+                        top: sy - 8,
+                        color: isSel ? '#fef08a' : '#ffffff',
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {prov.name}
+                  </Text>
+                );
+              })}
+          </View>
         </View>
       </GestureDetector>
     </View>
@@ -359,6 +342,34 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0f2c4a',
+    backgroundColor: '#124273',
+  },
+  labelsOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  countryLabel: {
+    position: 'absolute',
+    width: 140,
+    textAlign: 'center',
+    color: '#ffffff',
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    textShadowColor: 'rgba(10, 8, 4, 0.95)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  provLabel: {
+    position: 'absolute',
+    width: 120,
+    textAlign: 'center',
+    fontSize: 10,
+    fontWeight: '800',
+    textShadowColor: 'rgba(10, 8, 4, 0.95)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2.5,
   },
 });

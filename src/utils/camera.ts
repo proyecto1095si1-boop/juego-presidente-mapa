@@ -12,6 +12,8 @@ export interface ViewportRect {
   maxX: number;
   maxY: number;
   scale: number;
+  tx: number;
+  ty: number;
 }
 
 /** Limita un número dentro de [min, max] (ejecutable en UI thread) */
@@ -94,5 +96,7 @@ export function computeViewportRect(
     minY: halfH + (-halfH - ty) / safeScale - margin,
     maxY: halfH + (halfH - ty) / safeScale + margin,
     scale: safeScale,
+    tx,
+    ty,
   };
 }
