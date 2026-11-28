@@ -27,7 +27,8 @@
     "plugins": [
       "expo-asset",
       "expo-font",
-      "expo-router"
+      "expo-router",
+      "@maplibre/maplibre-react-native"
     ]
   }
 }

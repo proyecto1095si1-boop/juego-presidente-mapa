@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -10,6 +10,10 @@ import { TimestampGameClock, type ClockSpeed } from './src/game/clock';
 import { useMapCamera } from './src/hooks/useMapCamera';
 import { useGameStore } from './src/store/useGameStore';
 import { MapCanvas } from './src/components/map/MapCanvas';
+import {
+  MapLibreWorldMap,
+  type MapLibreWorldMapRef,
+} from './src/map/MapLibreWorldMap';
 import { GameHUD } from './src/components/hud/GameHUD';
 import { SplashScreen } from './src/components/screens/SplashScreen';
 import { LoginScreen } from './src/components/screens/LoginScreen';
@@ -161,14 +165,29 @@ function MainGameScreen({ initialCountryId }: MainGameScreenProps) {
     }).catch(() => {});
   }, [day]);
 
+  const mapLibreRef = useRef<MapLibreWorldMapRef>(null);
+
   const handleGlobalView = useCallback(() => {
     resetToGlobalStore();
-    camera.resetToGlobal();
+    if (Platform.OS !== 'web') {
+      mapLibreRef.current?.resetToGlobal();
+    } else {
+      camera.resetToGlobal();
+    }
   }, [resetToGlobalStore, camera]);
 
   const handleCenterCapital = useCallback(() => {
     const player = countries[playerCountryId];
     if (!player) return;
+    if (Platform.OS !== 'web') {
+      if (player.capitalProvinceId) {
+        selectProvince(player.capitalProvinceId);
+        mapLibreRef.current?.centerOnProvince(player.capitalProvinceId);
+      } else {
+        mapLibreRef.current?.centerOnCountry(playerCountryId);
+      }
+      return;
+    }
     const capitalGeom = geometry.provincesById[player.capitalProvinceId];
     if (capitalGeom) {
       selectProvince(capitalGeom.id);
@@ -191,12 +210,16 @@ function MainGameScreen({ initialCountryId }: MainGameScreenProps) {
   return (
     <View style={styles.root}>
       <StatusBar hidden />
-      <MapCanvas
-        width={safeW}
-        height={safeH}
-        geometry={geometry}
-        camera={camera}
-      />
+      {Platform.OS !== 'web' ? (
+        <MapLibreWorldMap ref={mapLibreRef} initialCountryId={initialCountryId} />
+      ) : (
+        <MapCanvas
+          width={safeW}
+          height={safeH}
+          geometry={geometry}
+          camera={camera}
+        />
+      )}
       <GameHUD
         onGlobalView={handleGlobalView}
         onCenterCapital={handleCenterCapital}
