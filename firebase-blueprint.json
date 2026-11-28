@@ -1,0 +1,213 @@
+{
+  "entities": {
+    "Campaign": {
+      "title": "Campaign",
+      "description": "Estado de campaña nacional gestionado por el jugador",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID del usuario propietario"
+        },
+        "countryCode": {
+          "type": "string",
+          "description": "Código ISO3 del país gobernado"
+        },
+        "countryName": {
+          "type": "string",
+          "description": "Nombre del país gobernado"
+        },
+        "turn": {
+          "type": "integer",
+          "description": "Turno actual de gobierno"
+        },
+        "year": {
+          "type": "integer",
+          "description": "Año actual de la campaña"
+        },
+        "treasury": {
+          "type": "integer",
+          "description": "Tesoro nacional en millones"
+        },
+        "gdpPerTurn": {
+          "type": "integer",
+          "description": "Ingresos base por turno"
+        },
+        "militaryPower": {
+          "type": "integer",
+          "description": "Fuerza militar total"
+        },
+        "stability": {
+          "type": "integer",
+          "description": "Estabilidad nacional de 0 a 100"
+        },
+        "approval": {
+          "type": "integer",
+          "description": "Aprobación ciudadana de 0 a 100"
+        },
+        "diplomacyPoints": {
+          "type": "integer",
+          "description": "Puntos diplomáticos disponibles"
+        },
+        "taxRate": {
+          "type": "string",
+          "enum": ["LOW", "MEDIUM", "HIGH"],
+          "description": "Nivel impositivo nacional"
+        },
+        "infraLevel": {
+          "type": "integer",
+          "description": "Nivel de inversión en infraestructura (1-5)"
+        },
+        "defenseLevel": {
+          "type": "integer",
+          "description": "Nivel de inversión en defensa (1-5)"
+        },
+        "welfareLevel": {
+          "type": "integer",
+          "description": "Nivel de inversión en bienestar social (1-5)"
+        },
+        "activeDecrees": {
+          "type": "array",
+          "description": "Lista acotada de decretos nacionales vigentes"
+        },
+        "alliedCountries": {
+          "type": "array",
+          "description": "Códigos de países aliados"
+        },
+        "rivalCountries": {
+          "type": "array",
+          "description": "Códigos de países rivales"
+        },
+        "ownedProvinceCount": {
+          "type": "integer",
+          "description": "Cantidad total de provincias bajo control del jugador"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "VICTORY"],
+          "description": "Estado de la campaña"
+        },
+        "lastHeadline": {
+          "type": "string",
+          "description": "Último titular nacional opcional"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal del servidor al crear (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal del servidor al actualizar (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "countryCode",
+        "countryName",
+        "turn",
+        "year",
+        "treasury",
+        "gdpPerTurn",
+        "militaryPower",
+        "stability",
+        "approval",
+        "diplomacyPoints",
+        "taxRate",
+        "infraLevel",
+        "defenseLevel",
+        "welfareLevel",
+        "activeDecrees",
+        "alliedCountries",
+        "rivalCountries",
+        "ownedProvinceCount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ManagedProvince": {
+      "title": "ManagedProvince",
+      "description": "Provincia controlada o disputada en una campaña",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID del usuario propietario"
+        },
+        "campaignId": {
+          "type": "string",
+          "description": "ID de la campaña padre"
+        },
+        "provinceKey": {
+          "type": "string",
+          "description": "Identificador de la provincia en el mapa"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nombre de la provincia"
+        },
+        "countryCode": {
+          "type": "string",
+          "description": "Código del país original"
+        },
+        "countryName": {
+          "type": "string",
+          "description": "Nombre del país original"
+        },
+        "faction": {
+          "type": "string",
+          "enum": ["player", "ally", "enemy1"],
+          "description": "Facción que controla la provincia"
+        },
+        "elevationMeters": {
+          "type": "integer",
+          "description": "Elevación media del terreno en metros"
+        },
+        "developmentLevel": {
+          "type": "integer",
+          "description": "Nivel de desarrollo económico (1-5)"
+        },
+        "fortificationLevel": {
+          "type": "integer",
+          "description": "Nivel de fortificación militar (0-3)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal del servidor al crear (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal del servidor al actualizar (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "campaignId",
+        "provinceKey",
+        "name",
+        "countryCode",
+        "countryName",
+        "faction",
+        "elevationMeters",
+        "developmentLevel",
+        "fortificationLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/campaigns/{campaignId}": {
+      "schema": { "$ref": "Campaign" },
+      "description": "Campañas de gestión de país pertenecientes al usuario"
+    },
+    "/users/{userId}/campaigns/{campaignId}/provinces/{provinceId}": {
+      "schema": { "$ref": "ManagedProvince" },
+      "description": "Provincias gestionadas o conquistadas dentro de una campaña"
+    }
+  }
+}

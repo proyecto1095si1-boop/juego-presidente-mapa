@@ -1,0 +1,166 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidCampaign(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 8 &&
+             data.countryName is string && data.countryName.size() >= 1 && data.countryName.size() <= 60 &&
+             data.turn is int && data.turn >= 1 && data.turn <= 9999 &&
+             data.year is int && data.year >= 2026 && data.year <= 9999 &&
+             data.treasury is int && data.treasury >= -100000 && data.treasury <= 100000000 &&
+             data.gdpPerTurn is int && data.gdpPerTurn >= 0 && data.gdpPerTurn <= 10000000 &&
+             data.militaryPower is int && data.militaryPower >= 0 && data.militaryPower <= 1000000 &&
+             data.stability is int && data.stability >= 0 && data.stability <= 100 &&
+             data.approval is int && data.approval >= 0 && data.approval <= 100 &&
+             data.diplomacyPoints is int && data.diplomacyPoints >= 0 && data.diplomacyPoints <= 10000 &&
+             data.taxRate in ['LOW', 'MEDIUM', 'HIGH'] &&
+             data.infraLevel is int && data.infraLevel >= 1 && data.infraLevel <= 5 &&
+             data.defenseLevel is int && data.defenseLevel >= 1 && data.defenseLevel <= 5 &&
+             data.welfareLevel is int && data.welfareLevel >= 1 && data.welfareLevel <= 5 &&
+             data.activeDecrees is list && data.activeDecrees.size() <= 10 &&
+             (data.activeDecrees.size() == 0 || data.activeDecrees[0] is string) &&
+             data.alliedCountries is list && data.alliedCountries.size() <= 30 &&
+             (data.alliedCountries.size() == 0 || data.alliedCountries[0] is string) &&
+             data.rivalCountries is list && data.rivalCountries.size() <= 30 &&
+             (data.rivalCountries.size() == 0 || data.rivalCountries[0] is string) &&
+             data.ownedProvinceCount is int && data.ownedProvinceCount >= 0 && data.ownedProvinceCount <= 10000 &&
+             data.status in ['ACTIVE', 'VICTORY'] &&
+             (!('lastHeadline' in data) || data.lastHeadline == null || (data.lastHeadline is string && data.lastHeadline.size() <= 240)) &&
+             (!('researchPoints' in data) || (data.researchPoints is int && data.researchPoints >= 0 && data.researchPoints <= 1000000)) &&
+             (!('activeTechId' in data) || data.activeTechId == null || (data.activeTechId is string && data.activeTechId.size() <= 50)) &&
+             (!('activeTechProgress' in data) || (data.activeTechProgress is int && data.activeTechProgress >= 0 && data.activeTechProgress <= 100000)) &&
+             (!('researchedTechs' in data) || (data.researchedTechs is list && data.researchedTechs.size() <= 120)) &&
+             (!('energyStock' in data) || (data.energyStock is int && data.energyStock >= 0 && data.energyStock <= 1000000)) &&
+             (!('mineralsStock' in data) || (data.mineralsStock is int && data.mineralsStock >= 0 && data.mineralsStock <= 1000000)) &&
+             (!('foodStock' in data) || (data.foodStock is int && data.foodStock >= 0 && data.foodStock <= 1000000)) &&
+             (!('industryLevel' in data) || (data.industryLevel is int && data.industryLevel >= 1 && data.industryLevel <= 5)) &&
+             (!('researchLevel' in data) || (data.researchLevel is int && data.researchLevel >= 1 && data.researchLevel <= 5)) &&
+             (!('educationLevel' in data) || (data.educationLevel is int && data.educationLevel >= 1 && data.educationLevel <= 5)) &&
+             (!('intelligenceLevel' in data) || (data.intelligenceLevel is int && data.intelligenceLevel >= 1 && data.intelligenceLevel <= 5)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidProvince(data, userId, campaignId) {
+      return data.userId is string && data.userId == userId &&
+             data.campaignId is string && data.campaignId == campaignId &&
+             data.provinceKey is string && data.provinceKey.size() >= 1 && data.provinceKey.size() <= 32 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.countryCode is string && data.countryCode.size() >= 1 && data.countryCode.size() <= 16 &&
+             data.countryName is string && data.countryName.size() >= 1 && data.countryName.size() <= 100 &&
+             data.faction in ['player', 'ally', 'enemy1'] &&
+             data.elevationMeters is int && data.elevationMeters >= -500 && data.elevationMeters <= 9000 &&
+             data.developmentLevel is int && data.developmentLevel >= 1 && data.developmentLevel <= 5 &&
+             data.fortificationLevel is int && data.fortificationLevel >= 0 && data.fortificationLevel <= 3 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/campaigns/{campaignId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(campaignId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(campaignId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'countryCode', 'countryName', 'turn', 'year',
+                         'treasury', 'gdpPerTurn', 'militaryPower', 'stability',
+                         'approval', 'diplomacyPoints', 'taxRate', 'infraLevel',
+                         'defenseLevel', 'welfareLevel', 'activeDecrees',
+                         'alliedCountries', 'rivalCountries', 'ownedProvinceCount',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'countryCode', 'countryName', 'turn', 'year',
+                         'treasury', 'gdpPerTurn', 'militaryPower', 'stability',
+                         'approval', 'diplomacyPoints', 'taxRate', 'infraLevel',
+                         'defenseLevel', 'welfareLevel', 'activeDecrees',
+                         'alliedCountries', 'rivalCountries', 'ownedProvinceCount',
+                         'status', 'lastHeadline',
+                         'researchPoints', 'activeTechId', 'activeTechProgress', 'researchedTechs',
+                         'energyStock', 'mineralsStock', 'foodStock',
+                         'industryLevel', 'researchLevel', 'educationLevel', 'intelligenceLevel',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCampaign(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(campaignId) &&
+                       existing().status != 'VICTORY' &&
+                       isValidCampaign(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().countryCode == existing().countryCode &&
+                       incoming().countryName == existing().countryName &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'turn', 'year', 'treasury', 'gdpPerTurn', 'militaryPower',
+                         'stability', 'approval', 'diplomacyPoints', 'taxRate',
+                         'infraLevel', 'defenseLevel', 'welfareLevel',
+                         'activeDecrees', 'alliedCountries', 'rivalCountries',
+                         'ownedProvinceCount', 'status', 'lastHeadline',
+                         'researchPoints', 'activeTechId', 'activeTechProgress', 'researchedTechs',
+                         'energyStock', 'mineralsStock', 'foodStock',
+                         'industryLevel', 'researchLevel', 'educationLevel', 'intelligenceLevel',
+                         'updatedAt'
+                       ]);
+
+      match /provinces/{provinceId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(campaignId) && isValidId(provinceId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(campaignId) &&
+                         isValidId(provinceId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'campaignId', 'provinceKey', 'name',
+                           'countryCode', 'countryName', 'faction', 'elevationMeters',
+                           'developmentLevel', 'fortificationLevel', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'campaignId', 'provinceKey', 'name',
+                           'countryCode', 'countryName', 'faction', 'elevationMeters',
+                           'developmentLevel', 'fortificationLevel', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidProvince(incoming(), userId, campaignId) &&
+                         existsAfter(/databases/$(database)/documents/users/$(userId)/campaigns/$(campaignId));
+
+        allow update: if isOwner(userId) &&
+                         isValidId(campaignId) &&
+                         isValidId(provinceId) &&
+                         isValidProvince(incoming(), userId, campaignId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().campaignId == existing().campaignId &&
+                         incoming().provinceKey == existing().provinceKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'faction', 'developmentLevel', 'fortificationLevel', 'updatedAt'
+                         ]);
+      }
+    }
+  }
+}

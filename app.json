@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Juego Presidente - Mapa Mundial 2D",
+    "slug": "juego-presidente-mapa",
+    "version": "1.0.0",
+    "orientation": "landscape",
+    "icon": "./public/assets/aistudio/Screenshot_20261126_183047_MA_3__President_Simulator_8a8d0ad9.jpg",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#071422",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "requireFullScreen": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#071422"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-asset"
+    ]
+  }
+}

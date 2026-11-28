@@ -1,0 +1,6 @@
+{
+  "name": "Atlas Imperio",
+  "description": "Juego horizontal de estrategia y gestión de países sobre un mapa mundial 3D con relieve y más de 4,500 provincias.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
